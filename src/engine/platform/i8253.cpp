@@ -143,7 +143,7 @@ void DivPlatform8253::tick(bool sysTick) {
 
     if (on != prevOn) {
       if (dumpWrites) {
-        addWrite(0x01,on ? 0 : 1);
+        addWrite(0x01,on ? 1 : 0);
       }
       prevOn = on;
     }
