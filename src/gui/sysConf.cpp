@@ -22,13 +22,14 @@
 #include "gui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include <imgui.h>
+#include <klattsch/banks.hpp>
 
-bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& flags, bool modifyOnChange, bool fromMenu) {
+bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& flags, unsigned short& systemChans, bool modifyOnChange, bool fromMenu) {
   bool altered=false;
   bool mustRender=false;
   bool restart=modifyOnChange;
   bool supportsCustomRate=true;
-  bool supportsChannelCount=(chan>=0);
+  bool supportsChannelCount=true;
 
   switch (type) {
     case DIV_SYSTEM_YM2612:
@@ -45,6 +46,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       int interruptSimCycles=flags.getInt("interruptSimCycles",0);
       bool noExtMacros=flags.getBool("noExtMacros",false);
+      bool sharedExtBlock=flags.getBool("sharedExtBlock",false);
       bool fbAllOps=flags.getBool("fbAllOps",false);
       bool msw=flags.getBool("msw",false);
 
@@ -95,6 +97,9 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         if (ImGui::Checkbox(_("Ins change in ExtCh operator 2-4 affects FB (compatibility)"),&fbAllOps)) {
           altered=true;
         }
+        if (ImGui::Checkbox(_("Block is shared among ExtCh ops (compatibility)"),&sharedExtBlock)) {
+          altered=true;
+        }
       }
 
       if (msw || settings.mswEnabled) {
@@ -115,6 +120,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
           flags.set("clockSel",clockSel);
           flags.set("chipType",chipType);
           flags.set("noExtMacros",noExtMacros);
+          flags.set("sharedExtBlock",sharedExtBlock);
           flags.set("fbAllOps",fbAllOps);
           flags.set("msw",msw);
           flags.set("interruptSimCycles",interruptSimCycles);
@@ -713,6 +719,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       bool no1EUpdate=flags.getBool("no1EUpdate",false);
       bool multiplyRel=flags.getBool("multiplyRel",false);
       bool macroRace=flags.getBool("macroRace",false);
+      bool filterOld=flags.getBool("filterOld",false);
       int testAttack=flags.getInt("testAttack",0);
       int testDecay=flags.getInt("testDecay",0);
       int testSustain=flags.getInt("testSustain",0);
@@ -798,6 +805,11 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         altered=true;
       }
 
+  
+      if (ImGui::Checkbox(_("Use old cutoff macro implementation (compatibility)"),&filterOld)) {
+        altered=true;
+      }
+
 
       if (altered) {
         e->lockSave([&]() {
@@ -806,6 +818,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
           flags.set("no1EUpdate",no1EUpdate);
           flags.set("multiplyRel",multiplyRel);
           flags.set("macroRace",macroRace);
+          flags.set("filterOld",filterOld);
           flags.set("testAttack",testAttack);
           flags.set("testDecay",testDecay);
           flags.set("testSustain",testSustain);
@@ -823,6 +836,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
     case DIV_SYSTEM_YM2610B_CSM: {
       int clockSel=flags.getInt("clockSel",0);
       bool noExtMacros=flags.getBool("noExtMacros",false);
+      bool sharedExtBlock=flags.getBool("sharedExtBlock",false);
       bool fbAllOps=flags.getBool("fbAllOps",false);
       int ssgVol=flags.getInt("ssgVol",128);
       int fmVol=flags.getInt("fmVol",256);
@@ -845,6 +859,9 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         if (ImGui::Checkbox(_("Ins change in ExtCh operator 2-4 affects FB (compatibility)"),&fbAllOps)) {
           altered=true;
         }
+        if (ImGui::Checkbox(_("Block is shared among ExtCh ops (compatibility)"),&sharedExtBlock)) {
+          altered=true;
+        }
       }
 
       if (CWSliderInt(_("SSG Volume"),&ssgVol,0,256)) {
@@ -863,6 +880,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         e->lockSave([&]() {
           flags.set("clockSel",clockSel);
           flags.set("noExtMacros",noExtMacros);
+          flags.set("sharedExtBlock",sharedExtBlock);
           flags.set("fbAllOps",fbAllOps);
           flags.set("ssgVol",ssgVol);
           flags.set("fmVol",fmVol);
@@ -1010,8 +1028,12 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       break;
     }
-    case DIV_SYSTEM_SAA1099: {
+    case DIV_SYSTEM_SAA1099:
+    case DIV_SYSTEM_SAA1099_NEW: {
       int clockSel=flags.getInt("clockSel",0);
+      int timerRate=flags.getInt("timerRate",15625);
+      bool envCombine=flags.getInt("envCombine",true);
+      bool envControl3T=flags.getInt("envControl3T",true);
 
       ImGui::Text(_("Clock rate:"));
       ImGui::Indent();
@@ -1029,9 +1051,50 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       ImGui::Unindent();
 
+      if (type==DIV_SYSTEM_SAA1099_NEW) {
+        if (ImGui::InputInt(_("Software timer resolution##TimerRate"),&timerRate,10,1000)) {
+          if (timerRate<10) timerRate=10;
+          if (timerRate>125000) timerRate=125000;
+          altered=true;
+        }
+        ImGui::SetItemTooltip(_("15625Hz = PAL HBlank"));
+        ImGui::TextUnformatted(_("Maximum timer waveform frequencies:"));
+        ImGui::Text(_("- saw: %dHz (high-res)/%dHz (low-res)"),timerRate/16,timerRate/8);
+        ImGui::Text(_("- triangle: %dHz (high-res)/%dHz (low-res)"),timerRate/32,timerRate/16);
+      }
+
+      ImGui::Text(_("Envelope mode is determined by:"));
+      ImGui::Indent();
+      if (ImGui::RadioButton(_("Combining/OR'ing env mode macros/effects"),envCombine)) {
+        envCombine=true;
+        altered=true;
+      }
+      if (ImGui::RadioButton(_("Last channel in a group with an env mode macro or effect"),!envCombine)) {
+        envCombine=false;
+        altered=true;
+      }
+      ImGui::Unindent();
+
+      ImGui::Text(_("Which channels may change envelope mode?"));
+      ImGui::Indent();
+      if (ImGui::RadioButton(_("Channel 3/6 and timers"),envControl3T)) {
+        envControl3T=true;
+        altered=true;
+      }
+      if (ImGui::RadioButton(_("Any channel"),!envControl3T)) {
+        envControl3T=false;
+        altered=true;
+      }
+      ImGui::Unindent();
+
       if (altered) {
         e->lockSave([&]() {
           flags.set("clockSel",clockSel);
+          if (type==DIV_SYSTEM_SAA1099_NEW) {
+            flags.set("timerRate",timerRate);
+          }
+          flags.set("envCombine",envCombine);
+          flags.set("envControl3T",envControl3T);
         });
       }
       break;
@@ -1205,6 +1268,34 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       break;
     }
+    case DIV_SYSTEM_POKEY: {
+      bool sysPal=flags.getInt("clockSel",0);
+      bool audctlCombine=flags.getBool("audctlCombine",true);
+
+      if (ImGui::Checkbox(_("PAL"),&sysPal)) {
+        altered=true;
+      }
+
+      ImGui::Text(_("AUDCTL is set by:"));
+      ImGui::Indent();
+      if (ImGui::RadioButton(_("Combining all channels' AUDCTL macro/effect values"),audctlCombine)) {
+        audctlCombine=true;
+        altered=true;
+      }
+      if (ImGui::RadioButton(_("Last channel which sets it"),!audctlCombine)) {
+        audctlCombine=false;
+        altered=true;
+      }
+      ImGui::Unindent();
+
+      if (altered) {
+        e->lockSave([&]() {
+          flags.set("clockSel",(int)sysPal);
+          flags.set("audctlCombine",audctlCombine);
+        });
+      }
+      break;
+    }
     case DIV_SYSTEM_QSOUND: {
       int echoDelay=flags.getInt("echoDelay",0);
       int echoFeedback=flags.getInt("echoFeedback",0)&255;
@@ -1295,13 +1386,12 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         altered=true;
       }
       ImGui::Unindent();
-      if (chan>=0) {
-        if (channels!=e->song.systemChans[chan]) {
-          pushWarningColor(true);
-          ImGui::Text(_("the legacy channel limit is not equal to the channel count!\neither set the channel count to %d, or click one of the following buttons:"),channels);
-          if (ImGui::Button(_("Fix channel count"))) {
+      if (channels!=systemChans) {
+        pushWarningColor(true);
+        ImGui::Text(_("the legacy channel limit is not equal to the channel count!\neither set the channel count to %d, or click one of the following buttons:"),channels);
+        if (ImGui::Button(_("Fix channel count"))) {
+          if (chan>=0) {
             if (e->setSystemChans(chan,channels,preserveChanPos)) {
-              MARK_MODIFIED;
               recalcTimestamps=true;
               if (e->song.autoSystem) {
                 autoDetectSystem();
@@ -1310,13 +1400,16 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
               updateROMExportAvail();
               altered=true;
             }
-          }
-          if (ImGui::Button(_("Give me more channels"))) {
-            channels=e->song.systemChans[chan];
+          } else {
+            systemChans=channels;
             altered=true;
           }
-          popWarningColor();
         }
+        if (ImGui::Button(_("Give me more channels"))) {
+          channels=systemChans;
+          altered=true;
+        }
+        popWarningColor();
       }
       if (ImGui::Checkbox(_("Disable hissing"),&multiplex)) {
         altered=true;
@@ -1348,7 +1441,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
 
       int minChans=5;
       if (chan>=0) {
-        minChans=e->song.systemChans[chan];
+        minChans=systemChans;
         if (minChans>32) minChans=32;
       }
 
@@ -1409,6 +1502,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       int clockSel=flags.getInt("clockSel",0);
       int prescale=flags.getInt("prescale",0);
       bool noExtMacros=flags.getBool("noExtMacros",false);
+      bool sharedExtBlock=flags.getBool("sharedExtBlock",false);
       bool fbAllOps=flags.getBool("fbAllOps",false);
       int ssgVol=flags.getInt("ssgVol",128);
       int fmVol=flags.getInt("fmVol",256);
@@ -1475,6 +1569,9 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         if (ImGui::Checkbox(_("Ins change in ExtCh operator 2-4 affects FB (compatibility)"),&fbAllOps)) {
           altered=true;
         }
+        if (ImGui::Checkbox(_("Block is shared among ExtCh ops (compatibility)"),&sharedExtBlock)) {
+          altered=true;
+        }
       }
 
       if (altered) {
@@ -1482,6 +1579,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
           flags.set("clockSel",clockSel);
           flags.set("prescale",prescale);
           flags.set("noExtMacros",noExtMacros);
+          flags.set("sharedExtBlock",sharedExtBlock);
           flags.set("fbAllOps",fbAllOps);
           flags.set("ssgVol",ssgVol);
           flags.set("fmVol",fmVol);
@@ -1495,6 +1593,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       int clockSel=flags.getInt("clockSel",0);
       int prescale=flags.getInt("prescale",0);
       bool noExtMacros=flags.getBool("noExtMacros",false);
+      bool sharedExtBlock=flags.getBool("sharedExtBlock",false);
       bool fbAllOps=flags.getBool("fbAllOps",false);
       bool memROM=flags.getBool("memROM",false);
       bool memParallel=flags.getBool("memParallel",true);
@@ -1576,6 +1675,9 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         if (ImGui::Checkbox(_("Ins change in ExtCh operator 2-4 affects FB (compatibility)"),&fbAllOps)) {
           altered=true;
         }
+        if (ImGui::Checkbox(_("Block is shared among ExtCh ops (compatibility)"),&sharedExtBlock)) {
+          altered=true;
+        }
       }
 
       if (altered) {
@@ -1583,6 +1685,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
           flags.set("clockSel",clockSel);
           flags.set("prescale",prescale);
           flags.set("noExtMacros",noExtMacros);
+          flags.set("sharedExtBlock",sharedExtBlock);
           flags.set("fbAllOps",fbAllOps);
           flags.set("memROM",memROM);
           flags.set("memParallel",memParallel);
@@ -2077,6 +2180,24 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       break;
     }
+    case DIV_SYSTEM_DUMMY: {
+      supportsCustomRate=false;
+      int volMax=flags.getInt("volMax",15);
+
+      ImGui::Text(_("Maximum volume:"));
+      if (CWSliderInt("##VolMax",&volMax,1,255)) {
+        if (volMax<1) volMax=1;
+        if (volMax>255) volMax=255;
+        altered=true;
+      } rightClickable
+
+      if (altered) {
+        e->lockSave([&]() {
+          flags.set("volMax",volMax);
+        });
+      }
+      break;
+    }
     case DIV_SYSTEM_SNES: {
       char temp[64];
       int vsL=127-(flags.getInt("volScaleL",0)&127);
@@ -2544,6 +2665,27 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       break;
     }
+    case DIV_SYSTEM_KLATTSCH: {
+      supportsCustomRate=false;
+      String bankName=flags.getString("bank","ja-mokhtari-2000");
+
+      ImGui::TextUnformatted(_("Phoneme bank:"));
+      ImGui::Indent();
+      for (const std::string& b: klattsch::builtInBanks().list()) {
+        if (ImGui::RadioButton(b.c_str(),bankName==b.c_str())) {
+          bankName=b;
+          altered=true;
+        }
+      }
+      ImGui::Unindent();
+
+      if (altered) {
+        e->lockSave([&]() {
+          flags.set("bank",bankName);
+        });
+      }
+      break;
+    }
     case DIV_SYSTEM_SUPERVISION: {
       bool swapDuty=flags.getInt("swapDuty",true);
 
@@ -2995,29 +3137,39 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       supportsChannelCount=false;
     }
     if (!supportsChannelCount) {
-      if (e->song.systemChans[chan]!=sysDef->channels) {
+      if (systemChans!=sysDef->channels) {
         ImGui::Separator();
         separatedYet=true;
 
         ImGui::TextUnformatted(_("irregular channel count detected!"));
         if (ImGui::Button(_("click here to fix it."))) {
-          if (e->setSystemChans(chan,sysDef->channels,preserveChanPos)) {
-            MARK_MODIFIED;
-            recalcTimestamps=true;
-            if (e->song.autoSystem) {
-              autoDetectSystem();
-            }
-            updateWindowTitle();
-            updateROMExportAvail();
-
-            if (type==DIV_SYSTEM_N163) {
-              e->lockSave([&]() {
-                flags.set("channels",e->song.systemChans[chan]-1);
-              });
+          if (chan>=0) {
+            if (e->setSystemChans(chan,sysDef->channels,preserveChanPos)) {
               altered=true;
+              recalcTimestamps=true;
+              if (e->song.autoSystem) {
+                autoDetectSystem();
+              }
+              updateWindowTitle();
+              updateROMExportAvail();
+
+              if (type==DIV_SYSTEM_N163) {
+                e->lockSave([&]() {
+                  flags.set("channels",e->song.systemChans[chan]-1);
+                });
+              }
+            } else {
+              showError(e->getLastError());
             }
-          } else {
-            showError(e->getLastError());
+          }
+        } else {
+          systemChans=sysDef->channels;
+          altered=true;
+
+          if (type==DIV_SYSTEM_N163) {
+            e->lockSave([&]() {
+              flags.set("channels",systemChans-1);
+            });
           }
         }
       }
@@ -3026,7 +3178,7 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
   if (supportsChannelCount) {
     ImGui::Separator();
     separatedYet=true;
-    int chCount=e->song.systemChans[chan];
+    int chCount=systemChans;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(_("Channels"));
     ImGui::SameLine();
@@ -3037,24 +3189,33 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
         if (chCount>sysDef->maxChans) chCount=sysDef->maxChans;
       }
     }
-    if (ImGui::IsItemDeactivatedAfterEdit() && chCount!=e->song.systemChans[chan]) {
-      if (e->setSystemChans(chan,chCount,preserveChanPos)) {
-        MARK_MODIFIED;
-        recalcTimestamps=true;
-        if (e->song.autoSystem) {
-          autoDetectSystem();
+    if (ImGui::IsItemDeactivatedAfterEdit() && chCount!=systemChans) {
+      altered=true;
+      if (chan>=0) {
+        if (e->setSystemChans(chan,chCount,preserveChanPos)) {
+          recalcTimestamps=true;
+          if (e->song.autoSystem) {
+            autoDetectSystem();
+          }
+          updateWindowTitle();
+          updateROMExportAvail();
+
+          if (type==DIV_SYSTEM_N163) {
+            e->lockSave([&]() {
+              flags.set("channels",e->song.systemChans[chan]-1);
+            });
+          }
+        } else {
+          showError(e->getLastError());
         }
-        updateWindowTitle();
-        updateROMExportAvail();
+      } else {
+        systemChans=chCount;
 
         if (type==DIV_SYSTEM_N163) {
           e->lockSave([&]() {
-            flags.set("channels",e->song.systemChans[chan]-1);
+            flags.set("channels",systemChans-1);
           });
-          altered=true;
         }
-      } else {
-        showError(e->getLastError());
       }
     }
     if (sysDef!=NULL) {
@@ -3099,7 +3260,6 @@ bool FurnaceGUI::drawSysConf(int chan, int sysPos, DivSystem type, DivConfig& fl
       }
       updateWindowTitle();
     }
-    MARK_MODIFIED;
   }
 
   return altered;

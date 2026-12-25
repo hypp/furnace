@@ -24,14 +24,24 @@
 #include <IconsFontAwesome4.h>
 
 void FurnaceGUI::calcGrooveBPM(float targetBPM, DivGroovePattern& groove, float hz, int hilightA) {
+  // get the speed value which will result in the target BPM.
+  // the groove sequence will alternate around that number to approximate it
   float targetSpeed=60.0f*hz/(targetBPM*hilightA);
+  if (targetSpeed<1.0f) { // only possible groove value is 1
+    groove.val[0]=1;
+    groove.len=1;
+    return;
+  }
   float actualBPM=0;
-  for (groove.len=0; groove.len<16 && fabs(targetBPM-actualBPM)>0.0001; ) {
-    if (groove.len==0) {
-      groove.val[0]=round(targetSpeed);
-    } else {
-      groove.val[groove.len]=(targetBPM>actualBPM)?floor(targetSpeed):ceil(targetSpeed);
-    }
+  groove.len=0;
+  // iterate until the approximation is close enough, or we can't add more values to the groove
+  while (groove.len<16 && fabs(targetBPM-actualBPM)>0.0001) {
+    // start with the lower possible groove value
+    // otherwise:
+    //   if groove result is slower, add smaller value to groove
+    //   else (if faster), add larger value to groove
+    int speed=(targetBPM>actualBPM || groove.len==0)?floor(targetSpeed):ceil(targetSpeed);
+    groove.val[groove.len]=CLAMP(speed,1,512);
     groove.len++;
     actualBPM=calcBPM(groove,hz,1,1);
   }
@@ -80,15 +90,24 @@ void FurnaceGUI::drawSpeed(bool asChild) {
         ImGui::SameLine();
         ImGui::Text("= %gHz",e->curSubSong->hz);
         ImGui::TableNextColumn();
-        if (ImGui::Button(ICON_FA_STOP "##tapTempoPad")) {
+        ImGui::Button(ICON_FA_STOP "##tapTempoPad");
+        if (ImGui::IsItemClicked()) {
           Uint64 tapTime=SDL_GetTicks64();
           if (!(lastTapTime==0 || tapTime-lastTapTime>10000)) {
-            setHz=1000.0/(tapTime-lastTapTime)*60/2.5;
+            if (lastTapDelta==0.0) {
+              lastTapDelta=tapTime-lastTapTime;
+            } else {
+              lastTapDelta=(lastTapDelta*15.0+(tapTime-lastTapTime))/16.0;
+            }
+            setHz=1000.0/lastTapDelta*60/2.5;
             if (setHz<1) setHz=1;
             if (setHz>999) setHz=999;
             e->setSongRate(setHz);
             recalcTimestamps=true;
             MARK_MODIFIED
+          }
+          if (tapTime-lastTapTime>10000) {
+            lastTapDelta=0.0;
           }
           lastTapTime=tapTime;
         }
@@ -212,7 +231,11 @@ void FurnaceGUI::drawSpeed(bool asChild) {
         ImGui::SetTooltip(_("Groove Calculator"));
       }
       if (ImGui::BeginPopupContextItem("grooveCalc")) {
-        ImGui::InputFloat(_("Target BPM"),&grooveTargetBPM);
+        ImGui::TextUnformatted(_("use the calculator to approximate BPM values using speed/grooves"));
+        if (ImGui::InputFloat(_("Target BPM"),&grooveTargetBPM,1.0f,5.0f,"%g")) {
+          if (grooveTargetBPM<2.5f) grooveTargetBPM=2.5f;
+          if (grooveTargetBPM>2400.f) grooveTargetBPM=2400.f;
+        }
         ImGui::SameLine();
         if (ImGui::Button(_("OK"))) { MARK_MODIFIED;
           e->lockEngine([this]{calcGrooveBPM(grooveTargetBPM,e->curSubSong->speeds,e->curSubSong->hz,e->curSubSong->hilightA);});
@@ -283,6 +306,18 @@ void FurnaceGUI::drawSpeed(bool asChild) {
       if (ImGui::InputScalar("##Highlight2",ImGuiDataType_U8,&e->curSubSong->hilightB,&_ONE,&_FOUR)) {
         MARK_MODIFIED;
       }
+
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text(_("Arp Speed"));
+      ImGui::TableNextColumn();
+      ImGui::SetNextItemWidth(halfAvail);
+      if (ImGui::InputScalar("##ArpLen",ImGuiDataType_U8,&e->curSubSong->arpLen,&_ONE,&_FOUR)) {
+        if (e->curSubSong->arpLen<1) e->curSubSong->arpLen=1;
+        MARK_MODIFIED;
+      }
+
       ImGui::EndTable();
     }
 

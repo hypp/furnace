@@ -38,7 +38,7 @@ read the \"developer info\" section of README.md for more information.")
 endif()
 
 if (ANDROID)
-  set(USE_RTMIDI_DEFAULT OFF)
+  set(USE_RTMIDI_DEFAULT ON)
   set(WITH_PORTAUDIO_DEFAULT OFF)
   set(USE_BACKWARD_DEFAULT OFF)
   find_library(TERMUX rt)
@@ -291,6 +291,9 @@ set(OPUS_X86_MAY_HAVE_AVX2 OFF CACHE BOOL "Enable AVX2 for Opus" FORCE)
 set(OPUS_FORTIFY_SOURCE OFF CACHE BOOL "Enable Fortify Source" FORCE)
 set(OPUS_STACK_PROTECTOR OFF CACHE BOOL "Enable Fortify Source" FORCE)
 add_subdirectory(extern/opus EXCLUDE_FROM_ALL)
+set(KLATTSCH_BUILD_TEXT_COMPILER OFF CACHE BOOL "Build the Klattsch text-to-phoneme compiler" FORCE)
+add_subdirectory(extern/klattsch-cpp EXCLUDE_FROM_ALL)
+list(APPEND DEPENDENCIES_LIBRARIES klattsch::klattsch)
 
 if (USE_SNDFILE)
   list(APPEND DEPENDENCIES_DEFINES HAVE_SNDFILE)
@@ -384,6 +387,11 @@ if (USE_RTMIDI)
     list(APPEND DEPENDENCIES_LEGACY_LDFLAGS ${RTMIDI_LDFLAGS})
     message(STATUS "Using system-installed RtMidi")
   else()
+    set(RTMIDI_BUILD_TESTING OFF CACHE BOOL "aaaaaa" FORCE)
+    # force disable the JACK API because:
+    # - it doesn't work on a peculiar machine
+    # - soon I'll make my own JACK MIDI backend anyway
+    set(RTMIDI_API_JACK OFF CACHE BOOL "aaaaaa" FORCE)
     add_subdirectory(extern/rtmidi EXCLUDE_FROM_ALL)
     list(APPEND DEPENDENCIES_LIBRARIES rtmidi)
     message(STATUS "Using vendored RtMidi")
@@ -407,6 +415,7 @@ else()
   set(ENABLE_EXTERNAL_LIBS OFF CACHE BOOL "come on" FORCE)
   set(ENABLE_MPEG OFF CACHE BOOL "come on" FORCE)
   set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "come on" FORCE)
+  set(ZLIB_BUILD_TESTING OFF CACHE BOOL "aaaaaa" FORCE)
   add_subdirectory(extern/zlib EXCLUDE_FROM_ALL)
   list(APPEND DEPENDENCIES_INCLUDE_DIRS extern/zlib ${CMAKE_CURRENT_BINARY_DIR}/extern/zlib)
   list(APPEND DEPENDENCIES_LIBRARIES zlibstatic)
@@ -640,6 +649,7 @@ extern/YM2608-LLE/fmopna_2608.c
 extern/YM2608-LLE/fmopna_2610.c
 extern/YM2608-LLE/fmopna_2612.c
 extern/YM2151-LLE/fmopm.c
+extern/YM2414-LLE/opz_lle.c
 
 extern/pwrnoise/pwrnoise.c
 
@@ -790,6 +800,7 @@ src/engine/fileOps/fc.cpp
 src/engine/fileOps/ftm.cpp
 src/engine/fileOps/fur.cpp
 src/engine/fileOps/it.cpp
+src/engine/fileOps/midi.cpp
 src/engine/fileOps/mod.cpp
 src/engine/fileOps/s3m.cpp
 src/engine/fileOps/text.cpp
@@ -835,6 +846,7 @@ src/engine/wavetable.cpp
 src/engine/waveSynth.cpp
 src/engine/wavOps.cpp
 src/engine/vgmOps.cpp
+src/engine/s98Ops.cpp
 
 src/engine/platform/abstract.cpp
 src/engine/platform/genesis.cpp
@@ -908,6 +920,7 @@ src/engine/platform/gbadma.cpp
 src/engine/platform/gbaminmod.cpp
 src/engine/platform/nds.cpp
 src/engine/platform/bifurcator.cpp
+src/engine/platform/klattsch.cpp
 src/engine/platform/sid2.cpp
 src/engine/platform/sid3.cpp
 src/engine/platform/multipcm.cpp
@@ -970,6 +983,81 @@ extern/imgui_patched/misc/cpp/imgui_stdlib.cpp
 
 src/gui/plot_nolerp.cpp
 
+src/gui/insEdit/insEditCommon.cpp
+src/gui/insEdit/insMacroEdit.cpp
+src/gui/insEdit/insTabFM.cpp
+src/gui/insEdit/insTabSample.cpp
+src/gui/insEdit/insTabWavetable.cpp
+
+src/gui/insEdit/adpcma.cpp
+src/gui/insEdit/adpcmb.cpp
+src/gui/insEdit/amiga.cpp
+src/gui/insEdit/ay8930.cpp
+src/gui/insEdit/ay.cpp
+src/gui/insEdit/beeper.cpp
+src/gui/insEdit/bifurcator.cpp
+src/gui/insEdit/c140.cpp
+src/gui/insEdit/c219.cpp
+src/gui/insEdit/c64.cpp
+src/gui/insEdit/dave.cpp
+src/gui/insEdit/es5506.cpp
+src/gui/insEdit/esfm.cpp
+src/gui/insEdit/fds.cpp
+src/gui/insEdit/ga20.cpp
+src/gui/insEdit/gbadma.cpp
+src/gui/insEdit/gbaminmod.cpp
+src/gui/insEdit/gb.cpp
+src/gui/insEdit/k007232.cpp
+src/gui/insEdit/k053260.cpp
+src/gui/insEdit/klattsch.cpp
+src/gui/insEdit/mikey.cpp
+src/gui/insEdit/msm5232.cpp
+src/gui/insEdit/msm6258.cpp
+src/gui/insEdit/msm6295.cpp
+src/gui/insEdit/multipcm.cpp
+src/gui/insEdit/n163.cpp
+src/gui/insEdit/namco.cpp
+src/gui/insEdit/nds.cpp
+src/gui/insEdit/nes.cpp
+src/gui/insEdit/opl.cpp
+src/gui/insEdit/opldrums.cpp
+src/gui/insEdit/opll.cpp
+src/gui/insEdit/opm.cpp
+src/gui/insEdit/opn.cpp
+src/gui/insEdit/opz.cpp
+src/gui/insEdit/pce.cpp
+src/gui/insEdit/pet.cpp
+src/gui/insEdit/pokemini.cpp
+src/gui/insEdit/pokey.cpp
+src/gui/insEdit/powernoise.cpp
+src/gui/insEdit/powernoiseslope.cpp
+src/gui/insEdit/pv1000.cpp
+src/gui/insEdit/qsound.cpp
+src/gui/insEdit/rf5c68.cpp
+src/gui/insEdit/saa1099.cpp
+src/gui/insEdit/scc.cpp
+src/gui/insEdit/scv.cpp
+src/gui/insEdit/segapcm.cpp
+src/gui/insEdit/sid2.cpp
+src/gui/insEdit/sid3.cpp
+src/gui/insEdit/sm8521.cpp
+src/gui/insEdit/snes.cpp
+src/gui/insEdit/std.cpp
+src/gui/insEdit/su.cpp
+src/gui/insEdit/supervision.cpp
+src/gui/insEdit/swan.cpp
+src/gui/insEdit/t6w28.cpp
+src/gui/insEdit/ted.cpp
+src/gui/insEdit/tia.cpp
+src/gui/insEdit/vboy.cpp
+src/gui/insEdit/vera.cpp
+src/gui/insEdit/vic.cpp
+src/gui/insEdit/vrc6.cpp
+src/gui/insEdit/vrc6saw.cpp
+src/gui/insEdit/x1_010.cpp
+src/gui/insEdit/ymf292.cpp
+src/gui/insEdit/ymz280b.cpp
+
 src/gui/presets/arcadeSystems.cpp
 src/gui/presets/computers.cpp
 src/gui/presets/defleCompat.cpp
@@ -1012,10 +1100,12 @@ src/gui/newFilePicker.cpp
 
 src/gui/intConst.cpp
 src/gui/guiConst.cpp
+src/gui/klattschInput.cpp
 
 src/gui/about.cpp
 src/gui/backupsManager.cpp
 src/gui/channels.cpp
+src/gui/oscTrigger.cpp
 src/gui/chanOsc.cpp
 src/gui/clock.cpp
 src/gui/commandPalette.cpp

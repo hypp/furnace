@@ -130,6 +130,7 @@ static const char* opl2Cores[]={
   "Nuked-OPL3",
   "ymfm",
   "YM3812-LLE",
+  "Nuked-CQM",
   "Nuked-OPL2 Lite"
 };
 
@@ -158,6 +159,11 @@ static const char* opllCores[]={
 static const char* ayCores[]={
   "MAME",
   "AtomicSSG"
+};
+
+static const char* opzCores[]={
+  "ymfm",
+  "YM2414-LLE (beta)"
 };
 
 static const char* coreQualities[]={
@@ -622,10 +628,6 @@ void FurnaceGUI::initSettings() {
         _N("Save unused patterns"),
         saveUnusedPatterns
       ),
-      SETTING_CHECKBOX(
-        _N("Don't apply compatibility flags when loading .dmf"),
-        noDMFCompat
-      ).Tooltip(_("do not report any issues arising from the use of this option!")),
       SettingEntry::Radio(
         _N("Play after opening song:"),"playOnLoad",&settings.playOnLoad,{
         {_N("No##pol0"),0},
@@ -659,6 +661,7 @@ void FurnaceGUI::initSettings() {
             settings.initialSys.set(fmt::sprintf("pan%d",i),(float)e->song.systemPan[i]);
             settings.initialSys.set(fmt::sprintf("fr%d",i),(float)e->song.systemPanFR[i]);
             settings.initialSys.set(fmt::sprintf("flags%d",i),e->song.systemFlags[i].toBase64());
+            settings.initialSys.set(fmt::sprintf("chans%d",i),e->song.systemChans[i]);
           }
           settings.initialSysName=e->song.systemName;
           ret=true;
@@ -680,6 +683,7 @@ void FurnaceGUI::initSettings() {
               settings.initialSys.set(fmt::sprintf("pan%d",i),0.0f);
               settings.initialSys.set(fmt::sprintf("fr%d",i),0.0f);
               settings.initialSys.set(fmt::sprintf("flags%d",i),"");
+              settings.initialSys.set(fmt::sprintf("chans%d",i),e->getChannelCount(theSystem));
             }
           } else {
             settings.initialSys.set("id0",e->systemToFileFur(DIV_SYSTEM_DUMMY));
@@ -687,6 +691,7 @@ void FurnaceGUI::initSettings() {
             settings.initialSys.set("pan0",0.0f);
             settings.initialSys.set("fr0",0.0f);
             settings.initialSys.set("flags0","");
+            settings.initialSys.set("chans0",e->getChannelCount(DIV_SYSTEM_DUMMY));
             howMany=1;
           }
           // randomize system name
@@ -725,11 +730,13 @@ void FurnaceGUI::initSettings() {
           settings.initialSys.set("pan0",0.0f);
           settings.initialSys.set("fr0",0.0f);
           settings.initialSys.set("flags0","");
+          settings.initialSys.set("chans0",e->getChannelCount(DIV_SYSTEM_YM2612));
           settings.initialSys.set("id1",e->systemToFileFur(DIV_SYSTEM_SMS));
           settings.initialSys.set("vol1",0.5f);
           settings.initialSys.set("pan1",0.0f);
           settings.initialSys.set("fr1",0.0f);
           settings.initialSys.set("flags1","");
+          settings.initialSys.set("chans1",e->getChannelCount(DIV_SYSTEM_SMS));
           settings.initialSysName="Sega Genesis/Mega Drive";
           ret=true;
         }
@@ -747,6 +754,8 @@ void FurnaceGUI::initSettings() {
           float sysVol=settings.initialSys.getFloat(fmt::sprintf("vol%d",i),0);
           float sysPan=settings.initialSys.getFloat(fmt::sprintf("pan%d",i),0);
           float sysPanFR=settings.initialSys.getFloat(fmt::sprintf("fr%d",i),0);
+          unsigned short sysChans=settings.initialSys.getInt(fmt::sprintf("chans%d",i),e->getChannelCount(sysID));
+          if (sysChans==0) sysChans=e->getChannelCount(sysID);
 
           sysCount=i+1;
 
@@ -757,13 +766,14 @@ void FurnaceGUI::initSettings() {
 
           ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-ImGui::CalcTextSize(_("Invert")).x-ImGui::GetFrameHeightWithSpacing()*2.0-ImGui::GetStyle().ItemSpacing.x*2.0);
             if (ImGui::BeginCombo("##System",getSystemName(sysID),ImGuiComboFlags_HeightLargest)) {
-
             sysID=systemPicker(true);
 
             if (sysID!=DIV_SYSTEM_NULL)
             {
               settings.initialSys.set(fmt::sprintf("id%d",i),(int)e->systemToFileFur(sysID));
               settings.initialSys.set(fmt::sprintf("flags%d",i),"");
+              settings.initialSys.set(fmt::sprintf("chans%d",i),e->getChannelCount(sysID));
+              sysChans=e->getChannelCount(sysID);
               ret=true;
 
               ImGui::CloseCurrentPopup();
@@ -818,8 +828,9 @@ void FurnaceGUI::initSettings() {
             String sysFlagsS=settings.initialSys.getString(fmt::sprintf("flags%d",i),"");
             DivConfig sysFlags;
             sysFlags.loadFromBase64(sysFlagsS.c_str());
-            if (drawSysConf(-1,i,sysID,sysFlags,false)) {
+            if (drawSysConf(-1,i,sysID,sysFlags,sysChans,false)) {
               settings.initialSys.set(fmt::sprintf("flags%d",i),sysFlags.toBase64());
+              settings.initialSys.set(fmt::sprintf("chans%d",i),sysChans);
             }
             ImGui::TreePop();
             ret=true;
@@ -835,11 +846,14 @@ void FurnaceGUI::initSettings() {
             float sysPan=settings.initialSys.getFloat(fmt::sprintf("pan%d",i+1),0);
             float sysPanFR=settings.initialSys.getFloat(fmt::sprintf("fr%d",i+1),0);
             String sysFlags=settings.initialSys.getString(fmt::sprintf("flags%d",i+1),"");
+            unsigned short sysChans=settings.initialSys.getInt(fmt::sprintf("chans%d",i+1),e->getChannelCount(e->systemFromFileFur(sysID)));
+            if (sysChans==0) sysChans=e->getChannelCount(e->systemFromFileFur(sysID));
             settings.initialSys.set(fmt::sprintf("id%d",i),sysID);
             settings.initialSys.set(fmt::sprintf("vol%d",i),sysVol);
             settings.initialSys.set(fmt::sprintf("pan%d",i),sysPan);
             settings.initialSys.set(fmt::sprintf("fr%d",i),sysPanFR);
             settings.initialSys.set(fmt::sprintf("flags%d",i),sysFlags);
+            settings.initialSys.set(fmt::sprintf("chans%d",i),sysChans);
           }
 
           settings.initialSys.remove(fmt::sprintf("id%d",sysCount-1));
@@ -847,6 +861,7 @@ void FurnaceGUI::initSettings() {
           settings.initialSys.remove(fmt::sprintf("pan%d",sysCount-1));
           settings.initialSys.remove(fmt::sprintf("fr%d",sysCount-1));
           settings.initialSys.remove(fmt::sprintf("flags%d",sysCount-1));
+          settings.initialSys.remove(fmt::sprintf("chans%d",sysCount-1));
         }
 
         if (sysCount<32) if (ImGui::Button(ICON_FA_PLUS "##InitSysAdd")) {
@@ -855,6 +870,7 @@ void FurnaceGUI::initSettings() {
           settings.initialSys.set(fmt::sprintf("pan%d",sysCount),0.0f);
           settings.initialSys.set(fmt::sprintf("fr%d",sysCount),0.0f);
           settings.initialSys.set(fmt::sprintf("flags%d",sysCount),"");
+          settings.initialSys.set(fmt::sprintf("chans%d",sysCount),e->getChannelCount(DIV_SYSTEM_YM2612));
         }
 
         return ret;
@@ -900,6 +916,10 @@ void FurnaceGUI::initSettings() {
     }),
     // TODO: configuration import/export/reset options should be in a menu next to search.
     SUBCATEGORY(_N("Import"),{
+      SETTING_CHECKBOX(
+        _N("Don't apply compatibility flags when loading .dmf"),
+        noDMFCompat
+      ).Tooltip(_("do not report any issues arising from the use of this option!")),
       SETTING_CHECKBOX(
         _N("Use OPL3 instead of OPL2 for S3M import"),
         s3mOPL3
@@ -1557,6 +1577,7 @@ void FurnaceGUI::initSettings() {
           CORE_SETTING("ESFM",esfmCore,esfmCores);
           CORE_SETTING("OPLL",opllCore,opllCores);
           CORE_SETTING("AY-3-8910/SSG",ayCore,ayCores);
+          CORE_SETTING("YM2414",opzCore,opzCores);
 
           ImGui::EndTable();
         }
@@ -2708,6 +2729,7 @@ void FurnaceGUI::initSettings() {
       SETTING_COLOR(GUI_COLOR_INSTR_SUPERVISION),
       SETTING_COLOR(GUI_COLOR_INSTR_UPD1771C),
       SETTING_COLOR(GUI_COLOR_INSTR_SID3),
+      SETTING_COLOR(GUI_COLOR_INSTR_KLATTSCH),
       SETTING_COLOR(GUI_COLOR_INSTR_UNKNOWN),
     }),
     SUBCATEGORY(_N("Channel"), {
@@ -2719,6 +2741,7 @@ void FurnaceGUI::initSettings() {
       SETTING_COLOR(GUI_COLOR_CHANNEL_PCM),
       SETTING_COLOR(GUI_COLOR_CHANNEL_WAVE),
       SETTING_COLOR(GUI_COLOR_CHANNEL_OP),
+      SETTING_COLOR(GUI_COLOR_CHANNEL_TIMER),
       SETTING_COLOR(GUI_COLOR_CHANNEL_MUTED),
     }),
     SUBCATEGORY(_N("Pattern"), {
@@ -2732,6 +2755,7 @@ void FurnaceGUI::initSettings() {
       SETTING_COLOR(GUI_COLOR_PATTERN_SELECTION),
       SETTING_COLOR(GUI_COLOR_PATTERN_SELECTION_HOVER),
       SETTING_COLOR(GUI_COLOR_PATTERN_SELECTION_ACTIVE),
+      SETTING_COLOR(GUI_COLOR_PATTERN_CURSOR_POS_INDICATOR),
       SETTING_COLOR(GUI_COLOR_PATTERN_HI_1),
       SETTING_COLOR(GUI_COLOR_PATTERN_HI_2),
       SETTING_COLOR(GUI_COLOR_PATTERN_ROW_INDEX),
@@ -2911,6 +2935,8 @@ void FurnaceGUI::initSettings() {
       SETTING_KEYBIND(GUI_ACTION_INS_DOWN),
       SETTING_KEYBIND(GUI_ACTION_STEP_UP),
       SETTING_KEYBIND(GUI_ACTION_STEP_DOWN),
+      SETTING_KEYBIND(GUI_ACTION_STEP_UP_COARSE),
+      SETTING_KEYBIND(GUI_ACTION_STEP_DOWN_COARSE),
       SETTING_KEYBIND(GUI_ACTION_TOGGLE_EDIT),
       SETTING_KEYBIND(GUI_ACTION_METRONOME),
       SETTING_KEYBIND(GUI_ACTION_ORDER_LOCK),
