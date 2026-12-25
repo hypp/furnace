@@ -17,6 +17,7 @@ class DivPlatform8253: public DivDispatch {
   DivDispatchOscBuffer* oscBuf;
   bool isMuted;
   bool on;
+  bool prevOn;
   i8253_device chip;
 
   public:

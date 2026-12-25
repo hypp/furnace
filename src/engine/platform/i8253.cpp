@@ -128,24 +128,24 @@ void DivPlatform8253::tick(bool sysTick) {
 
   if (chan[0].freqChanged || chan[0].keyOn || chan[0].keyOff) {
     if (chan[0].keyOn) on=true;
-    if (chan[0].keyOff) {
-      on=false;
-      if (dumpWrites) {
-        // We use 0 for note off
-        addWrite(0x00, 0x0000);
-      }
-    }
+    if (chan[0].keyOff) on=false;
 
     chan[0].freq=parent->calcFreq(chan[0].baseFreq,chan[0].pitch,chan[0].fixedArp?chan[0].baseNoteOverride:chan[0].arpOff,chan[0].fixedArp,true,0,chan[0].pitch2,chipClock,CHIP_DIVIDER);
     if (chan[0].freq<1) chan[0].freq=1;
     if (chan[0].freq>65535) chan[0].freq=65535;
-//    printf("freq=%d\n", chan[0].freq);
     chip.setFreq((uint16_t)chan[0].freq);
 
     if (!chan[0].keyOff && chan[0].active) {
       if (dumpWrites) {
         addWrite(0x00, chan[0].freq);
       }
+    }
+
+    if (on != prevOn) {
+      if (dumpWrites) {
+        addWrite(0x01,on ? 0 : 1);
+      }
+      prevOn = on;
     }
 
     chan[0].freqChanged=false;
@@ -181,14 +181,11 @@ const char** DivPlatform8253::getRegisterPoolNames() {
 
 void DivPlatform8253::reset() {
   on=false;
+  prevOn = on;
   chan[0]=Channel();
   chan[0].std.setEngine(parent);
   chan[0].pitchTable=&pitchTable;
   chip.reset();
-
-//  if (dumpWrites) {
-//    addWrite(0xffffffff,0);
-//  }
 }
 
 void DivPlatform8253::forceIns() {

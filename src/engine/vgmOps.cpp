@@ -722,9 +722,8 @@ void DivEngine::performVGMWrite(SafeWriter* w, DivSystem sys, DivRegWrite& write
         break;
       case DIV_SYSTEM_8253:
         printf("export end");
-        w->writeC(0xc9);
-        w->writeC(0x00); // LSB = 0
-        w->writeC(0x00); // MSB = 0 = note off
+        w->writeC(0x30);
+        w->writeC(0x00); // volume off
         break;
       default:
         break;
@@ -1237,9 +1236,14 @@ void DivEngine::performVGMWrite(SafeWriter* w, DivSystem sys, DivRegWrite& write
       w->writeC(write.val);
       break;
     case DIV_SYSTEM_8253:
-        w->writeC(0xc9);
+      if (write.addr == 0) {
+        w->writeC(0x41);
         w->writeC(write.val&0xff);      // LSB
         w->writeC((write.val>>8)&0xff); // MSB
+      } else {
+        w->writeC(0x30);
+        w->writeC(write.val&0xff);
+      }
         break;
     default:
       logW("write not handled!");
