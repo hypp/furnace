@@ -545,7 +545,7 @@ void DivEngine::performVGMWrite(SafeWriter* w, DivSystem sys, DivRegWrite& write
         w->writeC(write.val&0xff);      // LSB
         w->writeC((write.val>>8)&0xff); // MSB
       } else {
-        w->writeC(0x30);
+        w->writeC(0x32);
         w->writeC(write.val&0xff);
       }
         break;
