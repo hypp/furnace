@@ -131,8 +131,8 @@ void DivPlatform8253::tick(bool sysTick) {
   chan[0].std.next();
 
   if (chan[0].std.vol.had) {
+// outVol only if on in macro/instrument and on in the pattern
     chan[0].outVol=chan[0].std.vol.val&chan[0].vol;
-    on=(chan[0].active && chan[0].outVol>0);
   }
 
   if (chan[0].std.arp.had) {
@@ -150,9 +150,6 @@ void DivPlatform8253::tick(bool sysTick) {
   }
 
   if (chan[0].freqChanged || chan[0].keyOn || chan[0].keyOff) {
-    if (chan[0].keyOn) on=true;
-    if (chan[0].keyOff) on=false;
-
     chan[0].freq=parent->calcFreq(chan[0].baseFreq,chan[0].pitch,chan[0].fixedArp?chan[0].baseNoteOverride:chan[0].arpOff,chan[0].fixedArp,true,0,chan[0].pitch2,chipClock,CHIP_DIVIDER);
     if (chan[0].freq<1) chan[0].freq=1;
     if (chan[0].freq>65535) chan[0].freq=65535;
@@ -164,16 +161,18 @@ void DivPlatform8253::tick(bool sysTick) {
       }
     }
 
-    if (on != prevOn) {
-      if (dumpWrites) {
-        addWrite(0x01,on ? 1 : 0);
-      }
-      prevOn = on;
-    }
-
     chan[0].freqChanged=false;
     chan[0].keyOn=false;
     chan[0].keyOff=false;
+  }
+
+// refactored so we only set "on" in one place
+  on=chan[0].active && chan[0].outVol>0;
+  if (on!=prevOn) {
+    if (dumpWrites) {
+      addWrite(0x01,on ? 1 : 0);
+    }
+    prevOn=on;
   }
 }
 
