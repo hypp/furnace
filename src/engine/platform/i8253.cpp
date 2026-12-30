@@ -98,6 +98,29 @@ int DivPlatform8253::dispatch(DivCommand c) {
     case DIV_CMD_MACRO_RESTART:
       chan[0].std.restart(c.value);
       break;
+    case DIV_CMD_PRE_PORTA:
+      if (chan[0].active && c.value2) {
+        if (parent->song.compatFlags.resetMacroOnPorta) {
+          chan[0].macroInit(parent->getIns(chan[0].ins,DIV_INS_BEEPER));
+        }
+      }
+      chan[0].inPorta=c.value;
+      break;
+
+    case DIV_CMD_VOLUME:
+// vol is the volume we want
+      chan[0].vol=c.value;
+      if (!chan[0].std.vol.has) {
+// I think .has is if we are in a macro/instrument
+// outVol is the volume to use
+        chan[0].outVol=c.value;
+      }
+      break;
+
+    case DIV_CMD_GET_VOLUME:
+      return chan[0].vol;
+// TODO do we need any more commands?
+
     default:
       break;
   }
